@@ -15,15 +15,23 @@ fi
 
 differences=$({
   for package in "$@"; do
-    roots=("$repo/$platform/$package")
-    case "$package" in
-      herdr|nvim) roots=("$repo/$package") ;;
-      ghostty) roots+=("$repo/ghostty") ;;
-    esac
+    if [[ $platform == macos ]]; then
+      roots=("$repo/$package")
+    elif [[ $package == herdr || $package == nvim ]]; then
+      roots=("$repo/$package")
+    elif [[ $package == ghostty ]]; then
+      roots=("$repo/ghostty" "$repo/linux/ghostty")
+    else
+      roots=("$repo/linux/$package")
+    fi
     for root in "${roots[@]}"; do
       [[ -d $root ]] || { echo "Unknown package: $platform/$package" >&2; exit 1; }
       find "$root" \( -type f -o -type l \) ! -name .DS_Store -print0 |
       while IFS= read -r -d '' source; do
+        # Linux keeps this as a regular file so Omarchy can rewrite it.
+        if [[ $platform == linux && $source == "$repo/ghostty/.config/ghostty/config" ]]; then
+          continue
+        fi
         relative=${source#"$root/"}
         target="$HOME/$relative"
         # A file or broken symlink in a parent directory also blocks installation.

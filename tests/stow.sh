@@ -9,7 +9,8 @@ trap 'rm -rf -- "$sandbox"' EXIT
 # Exercise a checkout path with spaces without changing the real home or repo.
 checkout="$sandbox/dotfiles checkout"
 mkdir -p "$checkout"
-cp -R "$repo/Taskfile.yml" "$repo/scripts" "$repo/ghostty" "$repo/herdr" "$repo/nvim" "$repo/linux" "$repo/macos" "$checkout/"
+cp -R "$repo/Taskfile.yml" "$repo/scripts" "$repo/linux" "$checkout/"
+find "$repo" -mindepth 1 -maxdepth 1 -type d -exec sh -c 'for entry in "$1"/.[!.]* "$1"/..?*; do if [ -e "$entry" ]; then cp -R "$1" "$2/" || exit 1; exit 0; fi; done; exit 0' _ {} "$checkout" \;
 
 run_task() {
   if ! env HOME="$target" task --dir "$checkout" "$@" >"$sandbox/task.log" 2>&1; then
@@ -98,6 +99,7 @@ test -L "$target/.config/herdr/config.toml"
 test -L "$target/.config/ccstatusline/settings.json"
 test -x "$target/.local/bin/lazyvim"
 test -L "$target/.config/ghostty/shared.conf"
+test -L "$target/.config/ghostty/config"
 run_task macos
 for package in alacritty copyq ghostty git hammerspoon kitty nvim starship tmux vim; do
   run_task "macos:$package:dry-run"
@@ -130,9 +132,10 @@ run_task stow -- --linux ghostty
 test -L "$target/.config/ghostty/shared.conf"
 test -L "$target/.config/ghostty/linux.conf"
 test -f "$target/.config/ghostty/config"
+test ! -L "$target/.config/ghostty/config"
 
 # Any package directory works without adding another Taskfile task.
-cp -R "$checkout/macos/lazyvim" "$checkout/linux/"
+cp -R "$checkout/lazyvim" "$checkout/linux/"
 run_task stow -- --linux lazyvim
 test -x "$target/.local/bin/lazyvim"
 

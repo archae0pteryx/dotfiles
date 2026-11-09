@@ -1,0 +1,18 @@
+font-family = FiraCode Nerd Font
+font-size = 16
+
+background = #1e1e2e
+foreground = #cdd6f4
+
+quick-terminal-screen = mouse
+quick-terminal-animation-duration = 0
+
+# global: works while Ghostty is unfocused (needs Accessibility permission).
+keybind = global:alt+cmd+space=toggle_quick_terminal
+
+config-file = ?~/.config/ghostty/shared.conf
+
+# >>> HERDR-SCOPE-BEGIN font
+font-codepoint-map = U+E1A0-U+E1BA=Herdr Agent Icons Max
+font-codepoint-map = U+E1C0-U+E1C5=Herdr Agent Icons Max
+# <<< HERDR-SCOPE-END font

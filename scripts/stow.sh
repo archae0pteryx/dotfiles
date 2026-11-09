@@ -2,35 +2,36 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-mode=$1
-shift
-platform=macos
-case "${1:-}" in
-  --mac) shift ;;
-  --linux) platform=linux; shift ;;
-esac
-if [[ $# -gt 1 || ${1:-} == -* ]]; then
-  echo 'Usage: task stow[:dry] -- [--mac|--linux] [package]' >&2
+mode=${1:-}
+shift || true
+
+if [[ $# -eq 0 ]]; then
+  case $mode in
+    stow) exec "$repo/scripts/list-stows.sh" ;;
+    dry)
+      echo 'task stow:dry -- <name>'
+      exit 0
+      ;;
+    *)
+      echo 'Usage: task stow[:dry] -- <name>' >&2
+      exit 1
+      ;;
+  esac
+fi
+
+if [[ $# -ne 1 || $1 == -* ]]; then
+  echo 'Usage: task stow[:dry] -- <name>' >&2
   exit 1
 fi
 
-package=${1:-}
-if [[ -z $package ]]; then
-  if [[ $mode == dry ]]; then platform+=:dry; fi
-  exec task --silent --dir "$repo" "$platform"
-fi
-directory="$repo/$platform"
-case "$package" in
-  herdr|nvim) directory="$repo" ;;
-esac
-if [[ ! $package =~ ^[[:alnum:]][[:alnum:]_.-]*$ || $package == lid-server || ! -d "$directory/$package" ]]; then
-  echo "Unknown stow package: $platform/$package" >&2
+package=$1
+if [[ ! $package =~ ^[[:alnum:]][[:alnum:]_.-]*$ || ! -d "$repo/payload/$package" ]]; then
+  echo "Unknown stow package: $package" >&2
   exit 1
 fi
+
+args=(--no-folding --ignore='(^|/)\.DS_Store$' -t "$HOME" -d "$repo/payload" -R "$package")
 if [[ $mode == dry ]]; then
-  exec "$repo/scripts/dryrun.sh" "$platform" "$package"
+  args=(-n -v "${args[@]}")
 fi
-if [[ $package == ghostty ]]; then
-  exec task --silent --dir "$repo" "$platform:ghostty"
-fi
-exec stow --no-folding --ignore='(^|/)\.DS_Store$' -t "$HOME" -d "$directory" -R "$package"
+exec stow "${args[@]}"

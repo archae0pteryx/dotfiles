@@ -4,10 +4,10 @@ version: '3'
 
 vars:
   SHARED_PKGS: herdr nvim
-  MACOS_PKGS:
-    sh: find "{{.TASKFILE_DIR}}/macos" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort | tr '\n' ' '
+  ROOT_PKGS:
+    sh: find "{{.TASKFILE_DIR}}" -mindepth 1 -maxdepth 1 -type d -exec sh -c 'for entry in "$1"/.[!.]* "$1"/..?*; do [ -e "$entry" ] && basename "$1" && exit 0; done; exit 0' _ {} \; | sort -u | tr '\n' ' '
   LINUX_PKGS:
-    sh: find "{{.TASKFILE_DIR}}/linux" -mindepth 1 -maxdepth 1 -type d ! -name lid-server -exec basename {} \; | sort | tr '\n' ' '
+    sh: if [ -d "{{.TASKFILE_DIR}}/linux" ]; then find "{{.TASKFILE_DIR}}/linux" -mindepth 1 -maxdepth 1 -type d ! -name lid-server -exec basename {} \; | sort | tr '\n' ' '; fi
   STOW: stow --no-folding --ignore='(^|/)\.DS_Store$' -t "{{.HOME}}"
 
 tasks:
@@ -17,37 +17,47 @@ tasks:
       - task --list
 
   stow:
-    desc: Stow configs ([--mac|--linux] [package], default --mac)
+    desc: List payload packages, or stow one with -- <name>
     silent: true
     cmds:
       - '"{{.TASKFILE_DIR}}/scripts/stow.sh" stow {{.CLI_ARGS}}'
 
   stow:dry:
-    desc: List differing files ([--mac|--linux] [package], default --mac)
+    desc: Show dry-run usage, or simulate one package with -- <name>
     silent: true
     cmds:
       - '"{{.TASKFILE_DIR}}/scripts/stow.sh" dry {{.CLI_ARGS}}'
 
+  reset:
+    desc: Replace dangling pre-payload symlinks and restow
+    silent: true
+    cmds:
+      - '"{{.TASKFILE_DIR}}/scripts/reset.sh"'
+
+  reset:dry:
+    desc: Show symlinks reset would replace
+    silent: true
+    cmds:
+      - '"{{.TASKFILE_DIR}}/scripts/reset.sh" dry'
+
   macos:
-    desc: Stow all macOS configs
+    desc: Stow all configs
     cmds:
       - task: stow:packages
-        vars: { dir: ., pkgs: 'ghostty {{.SHARED_PKGS}}' }
-      - task: stow:packages
-        vars: { dir: macos, pkgs: '{{.MACOS_PKGS}}' }
+        vars: { dir: ., pkgs: '{{.ROOT_PKGS}}' }
 
   macos:dry:
     aliases: [macos:dry-run]
-    desc: List existing macOS files whose contents differ
+    desc: List existing files whose contents differ
     silent: true
     cmds:
-      - '"{{.TASKFILE_DIR}}/scripts/dryrun.sh" macos {{.SHARED_PKGS}} {{.MACOS_PKGS}}'
+      - '"{{.TASKFILE_DIR}}/scripts/dryrun.sh" macos {{.ROOT_PKGS}}'
 
   macos:git:
     desc: Stow git config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: git }
+        vars: { dir: ., pkgs: git }
 
   macos:git:dry-run:
     desc: Show what stowing git config would do
@@ -59,7 +69,7 @@ tasks:
     desc: Stow vim config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: vim }
+        vars: { dir: ., pkgs: vim }
 
   macos:vim:dry-run:
     desc: Show what stowing vim config would do
@@ -80,12 +90,10 @@ tasks:
       - '"{{.TASKFILE_DIR}}/scripts/dryrun.sh" macos nvim'
 
   macos:ghostty:
-    desc: Stow Ghostty config (shared + macOS layers)
+    desc: Stow Ghostty config
     cmds:
       - task: stow:packages
         vars: { dir: ., pkgs: ghostty }
-      - task: stow:packages
-        vars: { dir: macos, pkgs: ghostty }
 
   macos:ghostty:dry-run:
     desc: Show what stowing Ghostty config would do
@@ -97,7 +105,7 @@ tasks:
     desc: Stow alacritty config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: alacritty }
+        vars: { dir: ., pkgs: alacritty }
 
   macos:alacritty:dry-run:
     desc: Show what stowing alacritty config would do
@@ -109,7 +117,7 @@ tasks:
     desc: Stow copyq config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: copyq }
+        vars: { dir: ., pkgs: copyq }
 
   macos:copyq:dry-run:
     desc: Show what stowing copyq config would do
@@ -121,7 +129,7 @@ tasks:
     desc: Stow hammerspoon config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: hammerspoon }
+        vars: { dir: ., pkgs: hammerspoon }
 
   macos:hammerspoon:dry-run:
     desc: Show what stowing hammerspoon config would do
@@ -133,7 +141,7 @@ tasks:
     desc: Stow kitty config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: kitty }
+        vars: { dir: ., pkgs: kitty }
 
   macos:kitty:dry-run:
     desc: Show what stowing kitty config would do
@@ -145,7 +153,7 @@ tasks:
     desc: Stow starship config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: starship }
+        vars: { dir: ., pkgs: starship }
 
   macos:starship:dry-run:
     desc: Show what stowing starship config would do
@@ -157,7 +165,7 @@ tasks:
     desc: Stow tmux config
     cmds:
       - task: stow:packages
-        vars: { dir: macos, pkgs: tmux }
+        vars: { dir: ., pkgs: tmux }
 
   macos:tmux:dry-run:
     desc: Show what stowing tmux config would do
@@ -179,7 +187,8 @@ tasks:
     desc: Stow Linux configs
     dir: '{{.TASKFILE_DIR}}'
     cmds:
-      - '{{.STOW}} -d "{{.TASKFILE_DIR}}" -R ghostty {{.SHARED_PKGS}}'
+      - '{{.STOW}} --ignore=''(^|/)config$'' -d "{{.TASKFILE_DIR}}" -R ghostty'
+      - '{{.STOW}} -d "{{.TASKFILE_DIR}}" -R {{.SHARED_PKGS}}'
       - '{{.STOW}} -d "{{.TASKFILE_DIR}}/linux" -R {{.LINUX_PKGS}}'
       - task: linux:ghostty-includes
 
@@ -192,8 +201,7 @@ tasks:
   linux:ghostty:
     desc: Stow Ghostty config (shared + Linux layers)
     cmds:
-      - task: stow:packages
-        vars: { dir: ., pkgs: ghostty }
+      - '{{.STOW}} --ignore=''(^|/)config$'' -d "{{.TASKFILE_DIR}}" -R ghostty'
       - task: stow:packages
         vars: { dir: linux, pkgs: ghostty }
       - task: linux:ghostty-includes
