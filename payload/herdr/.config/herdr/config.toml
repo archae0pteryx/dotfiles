@@ -72,7 +72,7 @@ command = "nicosuave.memex.palette"
 description = "memex session palette"
 
 [ui.sound]
-enabled = false
+enabled = true
 
 # >>> killallgit.herdr-alt-tab keys
 [[keys.command]]
