@@ -1,153 +1,105 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2088 # Expected display paths intentionally use a literal tilde.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 
-# Exercise a checkout path with spaces without changing the real home or repo.
+# Keep both checkout and HOME paths spaced; never touch live configuration.
 checkout="$sandbox/dotfiles checkout"
-mkdir -p "$checkout"
-cp -R "$repo/Taskfile.yml" "$repo/scripts" "$repo/linux" "$checkout/"
-find "$repo" -mindepth 1 -maxdepth 1 -type d -exec sh -c 'for entry in "$1"/.[!.]* "$1"/..?*; do if [ -e "$entry" ]; then cp -R "$1" "$2/" || exit 1; exit 0; fi; done; exit 0' _ {} "$checkout" \;
+target="$sandbox/empty home"
+mkdir -p "$checkout" "$target"
+cp -R "$repo/Taskfile.yml" "$repo/scripts" "$repo/payload" "$checkout/"
 
 run_task() {
-  if ! env HOME="$target" task --dir "$checkout" "$@" >"$sandbox/task.log" 2>&1; then
-    cat "$sandbox/task.log" >&2
+  if ! env HOME="$target" task --silent --dir "$checkout" "$@" >"$sandbox/task.log" 2>&1; then
+    printf '%s\n' "$(<"$sandbox/task.log")" >&2
     return 1
   fi
 }
 
-target="$sandbox/linux home"
-mkdir -p "$target"
-run_task stow:dry -- --linux
-test "$(cat "$sandbox/task.log")" = 'No differing files (linux).'
-test -z "$(ls -A "$target")"
-run_task stow -- --linux
-test -L "$target/.config/ghostty/shared.conf"
-test -L "$target/.config/ghostty/linux.conf"
-test -L "$target/.config/nvim/init.lua"
-test -L "$target/.config/conky/conky.conf"
-test -x "$target/.config/rofi/scripts/launcher_t1"
-test -f "$target/.config/ghostty/config"
-test ! -L "$target/.config/ghostty/config"
-test ! -e "$target/etc"
-test ! -e "$target/lid-server"
-test ! -e "$target/README.md"
-test ! -e "$target/.config/git"
-run_task stow:dry -- --linux
-test "$(cat "$sandbox/task.log")" = 'No differing files (linux).'
-cp "$target/.config/ghostty/config" "$sandbox/expected"
-run_task linux
-cmp "$sandbox/expected" "$target/.config/ghostty/config"
+reject_task() {
+  if env HOME="$target" task --silent --dir "$checkout" "$@" >"$sandbox/task.log" 2>&1; then
+    printf 'Expected failure: task %s\n' "$*" >&2
+    return 1
+  fi
+}
 
-# An Omarchy-owned file keeps its contents, even without a trailing newline.
-printf '# ~/.config/ghostty/shared.conf\nfont-size = 14' >"$target/.config/ghostty/config"
-run_task linux
-test "$(head -n 2 "$target/.config/ghostty/config")" = "$(printf '# ~/.config/ghostty/shared.conf\nfont-size = 14')"
-for layer in shared linux; do
-  test "$(grep -xcF "config-file = ?~/.config/ghostty/$layer.conf" "$target/.config/ghostty/config")" = 1
-done
-
-# Never append through an existing config symlink into another managed file.
-rm "$target/.config/ghostty/config"
-cp "$sandbox/expected" "$sandbox/managed-config"
-ln -s "$sandbox/managed-config" "$target/.config/ghostty/config"
-if env HOME="$target" task --dir "$checkout" linux >"$sandbox/task.log" 2>&1; then
-  echo 'Expected a symlinked Ghostty config to be rejected' >&2
-  exit 1
-fi
-cmp "$sandbox/expected" "$sandbox/managed-config"
-
-# Stow must preserve conflicting user files.
-target="$sandbox/conflicting home"
-mkdir -p "$target/.config/nvim"
-printf 'keep my config\n' >"$target/.config/nvim/init.lua"
-run_task stow:dry -- --linux
-test "$(cat "$sandbox/task.log")" = '~/.config/nvim/init.lua'
-test "$(env HOME="$target" "$checkout/scripts/dryrun.sh" linux nvim)" = '~/.config/nvim/init.lua'
-test "$(env HOME="$target" "$checkout/scripts/dryrun.sh" linux)" = '~/.config/nvim/init.lua'
-if env HOME="$target" task --dir "$checkout" linux >"$sandbox/task.log" 2>&1; then
-  echo 'Expected Stow to reject the existing Neovim config' >&2
-  exit 1
-fi
-test "$(cat "$target/.config/nvim/init.lua")" = 'keep my config'
-
-# Equal regular files are omitted; broken links and blocked parents are listed.
-cp "$checkout/nvim/.config/nvim/init.lua" "$target/.config/nvim/init.lua"
-run_task linux:dry
-test "$(cat "$sandbox/task.log")" = 'No differing files (linux).'
-rm "$target/.config/nvim/init.lua"
-ln -s missing "$target/.config/nvim/init.lua"
-run_task linux:dry
-test "$(cat "$sandbox/task.log")" = '~/.config/nvim/init.lua'
-rm -rf "$target/.config"
-printf 'blocked\n' >"$target/.config"
-run_task linux:dry
-test "$(cat "$sandbox/task.log")" = '~/.config'
-
-target="$sandbox/macos home"
-mkdir -p "$target"
-run_task stow:dry
-test "$(cat "$sandbox/task.log")" = 'No differing files (macos).'
-test -z "$(ls -A "$target")"
+# Listing and usage do not install anything.
+expected=$("$checkout/scripts/list-stows.sh")
 run_task stow
-test -L "$target/.config/git/config"
-test -L "$target/.config/nvim/init.lua"
-test -L "$target/.config/herdr/config.toml"
-test -L "$target/.config/ccstatusline/settings.json"
-test -x "$target/.local/bin/lazyvim"
-test -L "$target/.config/ghostty/shared.conf"
-test -L "$target/.config/ghostty/config"
-run_task macos
-for package in alacritty copyq ghostty git hammerspoon kitty nvim starship tmux vim; do
-  run_task "macos:$package:dry-run"
-  run_task "macos:$package"
-done
+test "$(<"$sandbox/task.log")" = "$expected"
+run_task stow:dry
+test "$(<"$sandbox/task.log")" = 'task stow:dry -- <name>'
+test -z "$(ls -A "$target")"
 
-# The default is macOS even when only a package name is passed.
-target="$sandbox/selected home"
-mkdir -p "$target"
-run_task stow -- vim
-test -L "$target/.config/vim/vimrc"
-test ! -e "$target/.config/ghostty"
+# A new package needs no Taskfile edits, and mirrors HOME including executables.
+package="$checkout/payload/fixture"
+mkdir -p "$package/.config/fixture" "$package/.local/bin"
+printf 'managed\n' >"$package/.config/fixture/config"
+printf 'spaced\n' >"$package/.config/fixture/file with spaces"
+printf '#!/bin/sh\nexit 0\n' >"$package/.local/bin/fixture"
+chmod +x "$package/.local/bin/fixture"
+printf 'ignored\n' >"$package/.config/fixture/.DS_Store"
+run_task stow
+grep -qxF fixture "$sandbox/task.log"
+run_task stow:dry -- fixture
+test -z "$(ls -A "$target")"
+run_task stow -- fixture
+test -L "$target/.config/fixture/config"
+test -L "$target/.config/fixture/file with spaces"
+test -L "$target/.local/bin/fixture"
+test -x "$target/.local/bin/fixture"
+cmp "$package/.config/fixture/config" "$target/.config/fixture/config"
+test ! -L "$target/.config/fixture"
+test ! -e "$target/.config/fixture/.DS_Store"
 test ! -e "$target/.config/nvim"
-run_task stow:dry -- vim
-test "$(cat "$sandbox/task.log")" = 'No differing files (macos).'
-run_task stow -- --mac lazyvim
-test -x "$target/.local/bin/lazyvim"
 
-target="$sandbox/selected linux home"
-mkdir -p "$target/.config/nvim"
-printf 'keep my config\n' >"$target/.config/nvim/init.lua"
-run_task stow:dry -- --linux nvim
-test "$(cat "$sandbox/task.log")" = '~/.config/nvim/init.lua'
-test ! -e "$target/.config/ghostty"
-rm "$target/.config/nvim/init.lua"
-run_task stow -- --linux nvim
-test -L "$target/.config/nvim/init.lua"
-test ! -e "$target/.config/conky"
-run_task stow -- --linux ghostty
-test -L "$target/.config/ghostty/shared.conf"
-test -L "$target/.config/ghostty/linux.conf"
-test -f "$target/.config/ghostty/config"
-test ! -L "$target/.config/ghostty/config"
+# No directory folding: files applications create stay outside the repository.
+printf 'local\n' >"$target/.config/fixture/local-state"
+test ! -e "$package/.config/fixture/local-state"
+run_task stow:dry -- fixture
+run_task stow -- fixture
+test "$(<"$target/.config/fixture/local-state")" = local
 
-# Any package directory works without adding another Taskfile task.
-cp -R "$checkout/lazyvim" "$checkout/linux/"
-run_task stow -- --linux lazyvim
-test -x "$target/.local/bin/lazyvim"
+# Stow previews report conflicts without changing the existing file.
+rm "$target/.config/fixture/config"
+printf 'keep my config\n' >"$target/.config/fixture/config"
+reject_task stow:dry -- fixture
+test "$(<"$target/.config/fixture/config")" = 'keep my config'
+reject_task stow -- fixture
+test "$(<"$target/.config/fixture/config")" = 'keep my config'
 
+# Even identical regular files must be imported deliberately, never overwritten.
+cp "$package/.config/fixture/config" "$target/.config/fixture/config"
+reject_task stow -- fixture
+test ! -L "$target/.config/fixture/config"
+
+# Neither broken links nor blocked parent paths may be replaced.
+rm "$target/.config/fixture/config"
+ln -s missing "$target/.config/fixture/config"
+reject_task stow -- fixture
+test "$(readlink "$target/.config/fixture/config")" = missing
+target="$sandbox/blocked home"
+mkdir -p "$target"
+printf 'blocked\n' >"$target/.config"
+reject_task stow -- fixture
+test "$(<"$target/.config")" = blocked
+rm "$target/.config"
+ln -s missing "$target/.config"
+reject_task stow -- fixture
+test "$(readlink "$target/.config")" = missing
+
+# Unsupported flags, traversal and multiple names fail without installing files.
 target="$sandbox/invalid arguments home"
 mkdir -p "$target"
-for args in '--windows' '--linux missing' '--linux lid-server' '--mac ../linux' '--linux nvim extra' '--linux --mac'; do
-  # shellcheck disable=SC2086 # Each fixture intentionally contains separate CLI arguments.
-  if env HOME="$target" task --dir "$checkout" stow -- $args >"$sandbox/task.log" 2>&1; then
-    echo "Expected invalid arguments to fail: $args" >&2
-    exit 1
-  fi
+for mode in stow stow:dry; do
+  for name in missing ../payload/fixture /tmp --linux --mac '-fixture' 'fixture/'; do
+    reject_task "$mode" -- "$name"
+    test -z "$(ls -A "$target")"
+  done
+  reject_task "$mode" -- fixture nvim
   test -z "$(ls -A "$target")"
 done
 
-echo 'PASS: Linux/macOS stow, previews, repeat installs, existing configs and per-package tasks'
+echo 'PASS: payload discovery, previews, installs, repeat installs, conflicts and arguments'
