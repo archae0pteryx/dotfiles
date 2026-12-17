@@ -1,0 +1,87 @@
+layouts:
+  - fullscreen
+  - bsp
+  - wide
+  - tall
+  - floating
+
+screen-padding-top: 5
+screen-padding-bottom: 5
+screen-padding-left: 5
+screen-padding-right: 5
+window-margins: true
+smart-window-margins: true
+
+mouse-follows-focus: true
+mouse-resizes-windows: true
+mouse-swaps-windows: true
+
+floating:
+  - com.googlecode.iterm2
+  - com.apple.systempreferences
+  - com.amethyst.Amethyst
+  - org.gnome.Meld
+  - org.godotengine.godot
+  - dev.killallgit.gh-ticker
+  - net.battle.bootstrapper
+  # Only the HotTerm window, which Hammerspoon sizes itself. Other kitty windows tile.
+  - id: net.kovidgoyal.kitty
+    window-titles: ["^HotTerm$"]
+
+mod1: [option, shift]
+mod2: [option, shift, control]
+mod3: [control, option, command]
+mod4: [option]
+
+cycle-layout: { mod: mod1, key: space }
+select-fullscreen-layout: { mod: mod4, key: enter }
+select-tall-layout: { mod: mod3, key: v }
+select-wide-layout: { mod: mod3, key: "-" }
+select-bsp-layout: { mod: mod3, key: "/" }
+toggle-float: { mod: mod3, key: f }
+relaunch-amethyst: { mod: mod2, key: z }
+
+throw-space-1: { mod: mod1, key: "1" }
+throw-space-2: { mod: mod1, key: "2" }
+throw-space-3: { mod: mod1, key: "3" }
+throw-space-4: { mod: mod1, key: "4" }
+throw-space-5: { mod: mod1, key: "5" }
+throw-space-6: { mod: mod1, key: "6" }
+throw-space-7: { mod: mod1, key: "7" }
+throw-space-8: { mod: mod1, key: "8" }
+throw-space-9: { mod: mod1, key: "9" }
+throw-space-10: { mod: mod1, key: "0" }
+
+# Disabled, otherwise Amethyst binds its defaults for these.
+cycle-layout-backward: false
+select-column-layout: false
+focus-screen-ccw: false
+focus-screen-cw: false
+focus-screen-1: false
+focus-screen-2: false
+focus-screen-3: false
+focus-screen-4: false
+focus-screen-5: false
+throw-screen-1: false
+throw-screen-2: false
+throw-screen-3: false
+throw-screen-4: false
+throw-screen-5: false
+shrink-main: false
+expand-main: false
+increase-main: false
+decrease-main: false
+focus-ccw: false
+focus-cw: false
+focus-main: false
+swap-screen-ccw: false
+swap-screen-cw: false
+swap-ccw: false
+swap-cw: false
+swap-main: false
+throw-space-left: false
+throw-space-right: false
+toggle-tiling: false
+display-current-layout: false
+reevaluate-windows: false
+toggle-focus-follows-mouse: false
