@@ -7,9 +7,6 @@ foreground = #cdd6f4
 quick-terminal-screen = mouse
 quick-terminal-animation-duration = 0
 
-# global: works while Ghostty is unfocused (needs Accessibility permission).
-keybind = global:alt+cmd+space=toggle_quick_terminal
-
 config-file = ?~/.config/ghostty/shared.conf
 
 # >>> HERDR-SCOPE-BEGIN font
